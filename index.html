@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Rifas Profesional - Aquilanetsoft-001</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        .ticket-size { width: 7cm; height: 4cm; max-width: 7cm; max-height: 4cm; }
+        .num-disponible { background-color: #22c55e !important; }
+        .num-reservado { background-color: #f97316 !important; }
+        .num-vendido { background-color: #ef4444 !important; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans min-h-screen flex flex-col items-center p-4">
+
+    <div class="w-full max-w-md bg-white rounded-xl shadow-md p-4 space-y-4">
+        
+        <div class="text-center space-y-2 border-b pb-3">
+            <h1 class="text-xl font-bold text-gray-800">Gran Rifa Automatizada</h1>
+            <p class="text-xs text-gray-500">Código Sorteo: <span id="rifa-id" class="font-mono font-bold">Aquilanetsoft-001</span></p>
+            
+            <img src="banner_rifa.png" alt="Banner de la Rifa" class="w-full rounded-lg object-cover max-h-32" onerror="this.src='https://via.placeholder.com/400x130.png?text=Banner+Oficial+Rifa'">
+        </div>
+
+        <div class="flex flex-col gap-2">
+            <button onclick="alternarSeccion('zona-participar')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg shadow transition-all cursor-pointer">
+                🎟️ PARTICIPAR EN LA RIFA
+            </button>
+            
+            <button onclick="alternarSeccion('zona-responsable')" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg shadow transition-all cursor-pointer">
+                👤 RESPONSABLE / PAGO MÓVIL
+            </button>
+        </div>
+
+        <div id="zona-responsable" class="hidden bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-3 text-xs">
+            <div class="text-gray-700 space-y-1">
+                <p><strong>Responsable:</strong> <span id="resp-nombre">-</span></p>
+                <p><strong>Cédula:</strong> <span id="resp-cedula">-</span></p>
+                <p><strong>WhatsApp:</strong> <span id="resp-tlf">-</span></p>
+                <p class="text-emerald-700 font-bold pt-1">💰 Valor del boleto: <span id="resp-costo">-</span></p>
+            </div>
+            <div class="bg-blue-50 p-2.5 rounded border border-blue-200 text-blue-900 space-y-1">
+                <p class="font-bold border-b border-blue-200 pb-0.5">💳 Datos de Pago Móvil:</p>
+                <p><strong>Banco:</strong> <span id="pm-banco">-</span></p>
+                <p><strong>Teléfono:</strong> <span id="pm-tlf">-</span></p>
+                <p><strong>Cédula/RIF:</strong> <span id="pm-cedula">-</span></p>
+            </div>
+            <hr class="border-gray-200">
+            <button onclick="abrirLoginAdmin()" class="w-full bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-1.5 rounded transition-all cursor-pointer">
+                🔐 Acceso Administrador
+            </button>
+        </div>
+
+        <div id="zona-participar" class="space-y-4">
+            <div class="flex justify-between items-center bg-gray-50 p-2 rounded-lg border">
+                <div class="text-left">
+                    <span class="text-[10px] text-gray-500 block">Autenticidad</span>
+                    <span class="text-xs font-bold text-emerald-600 flex items-center gap-1">✔ Sistema Verificado</span>
+                </div>
+                <div id="qrcode-rifa" class="p-1 bg-white border rounded"></div>
+            </div>
+
+            <div id="panel-admin-logueado" class="hidden bg-red-950 text-white p-3 rounded-lg text-xs space-y-1">
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-amber-300">⚡ MODO ADMINISTRADOR ACTIVO</span>
+                    <button onclick="cerrarSesionAdmin()" class="bg-red-700 px-2 py-0.5 rounded text-[10px]">Salir</button>
+                </div>
+                <p class="text-[10px] text-red-200">• Click en **Reservado**: Aprueba pago, pasa a **Vendido (Rojo)** y genera el PDF.</p>
+                <p class="text-[10px] text-red-200">• Click en **Vendido**: Permite dar de baja o liberar el número.</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center text-xs font-bold text-white">
+                <div class="num-disponible p-1 rounded-md">Disponible</div>
+                <div class="num-reservado p-1 rounded-md">Reservado</div>
+                <div class="num-vendido p-1 rounded-md">Vendido</div>
+            </div>
+
+            <div id="tabla-rifa" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5 justify-center"></div>
+        </div>
+    </div>
+
+    <div id="modal-flujo-comprador" class="fixed inset-0 bg-black bg-opacity-60 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-lg p-5 w-full max-w-sm space-y-4 shadow-xl text-xs">
+            <h3 class="text-base font-bold text-gray-800">Número seleccionado: <span id="comprador-num-txt" class="text-emerald-600 text-lg">00</span></h3>
+            
+            <div id="comprador-paso-1" class="space-y-3">
+                <p class="text-gray-600">¿Qué acción deseas realizar con este número?</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="seleccionarIntencion('comprar')" class="bg-emerald-600 text-white font-bold p-3 rounded-lg hover:bg-emerald-700 text-sm">🛒 Comprar Directo</button>
+                    <button onclick="seleccionarIntencion('reservar')" class="bg-orange-50 text-white font-bold p-3 rounded-lg hover:bg-orange-600 text-sm">⏰ Reservar</button>
+                </div>
+            </div>
+
+            <div id="comprador-paso-2" class="hidden space-y-3">
+                <div id="contenedor-tiempo-reserva" class="hidden bg-orange-50 p-2 rounded border border-orange-200">
+                    <label class="block font-bold text-orange-800 mb-1">Tiempo límite de reserva:</label>
+                    <select id="comprador-tiempo-limite" class="w-full p-1.5 border rounded bg-white">
+                        <option value="12">12 Horas</option>
+                        <option value="24" selected>24 Horas</option>
+                        <option value="72">72 Horas</option>
+                    </select>
+                </div>
+
+                <div class="space-y-2">
+                    <div>
+                        <label class="block font-bold text-gray-700">Tu Nombre y Apellido</label>
+                        <input type="text" id="c-nombre" class="w-full p-2 border rounded" placeholder="Ej. Juan Pérez">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700">Tu Número de WhatsApp</label>
+                        <input type="tel" id="c-tlf" class="w-full p-2 border rounded" placeholder="Ej. 584123456789">
+                    </div>
+                    <div>
+                        <label class="block text-gray-500">Monto a pagar:</label>
+                        <input type="text" id="c-costo-bloqueado" class="w-full p-1.5 border bg-gray-100 font-bold text-gray-800" readonly>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button onclick="cerrarModalFlujo()" class="w-1/3 bg-gray-300 text-gray-700 p-2 rounded font-bold">Atrás</button>
+                    <button onclick="finalizarAccionComprador()" class="w-2/3 bg-emerald-600 text-white p-2 rounded font-bold hover:bg-emerald-700">Notificar al Vendedor 💬</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-admin" class="fixed inset-0 bg-black bg-opacity-60 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-lg p-5 w-full max-w-sm space-y-4 shadow-xl text-xs">
+            <h3 id="admin-modal-titulo" class="text-base font-bold text-gray-800 border-b pb-2">Acceso Administrativo</h3>
+            <div id="form-admin-inputs" class="space-y-2.5"></div>
+            <div class="flex gap-2 pt-2">
+                <button onclick="cerrarModalAdmin()" class="w-1/2 bg-gray-300 text-gray-700 p-2 rounded font-bold">Cancelar</button>
+                <button id="btn-confirmar-admin" class="w-1/2 bg-slate-800 text-white p-2 rounded font-bold"></button>
+            </div>
+            <div id="zona-link-generado" class="hidden mt-2 p-2 bg-emerald-50 border border-emerald-200 rounded text-emerald-800 space-y-2">
+                <p class="font-bold">✓ ¡Enlace Encriptado Listo!</p>
+                <textarea id="input-link-copiar" readonly class="w-full p-1 text-[10px] font-mono border rounded bg-white" rows="3"></textarea>
+                <button onclick="copiarLinkCreado()" class="w-full bg-emerald-600 text-white py-1 rounded font-bold">Copiar Enlace para WhatsApp</button>
+            </div>
+        </div>
+    </div>
+
+    <div style="position: absolute; left: -9999px; top: -9999px;">
+        <div id="ticket-pdf" class="ticket-size" style="box-sizing: border-box; font-size: 8px; line-height: 1.1; background-color: #ffffff; padding: 8px; border: 1px solid #000000; color: #000000; font-family: sans-serif; display: flex; overflow: hidden;">
+            <div style="width: 66.66%; display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding-right: 4px;">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 16px; font-weight: 900;" id="t-num">00</span>
+                        <span style="font-family: monospace; font-size: 6px;">ID: Aquilanetsoft-001</span>
+                    </div>
+                    <div style="margin-top: 4px;">
+                        <p style="margin: 2px 0;"><strong>Cliente:</strong> <span id="t-nombre"></span></p>
+                        <p style="margin: 2px 0;"><strong>WhatsApp:</strong> <span id="t-tlf"></span></p>
+                        <p style="margin: 4px 0 2px 0; font-weight: bold;">Valor: <span id="t-costo"></span></p>
+                    </div>
+                </div>
+                <div style="font-size: 5px; color: #4b5563;">
+                    <p style="margin: 0;">Emisión: <span id="t-hora-compra"></span></p>
+                    <p style="margin: 0; font-weight: bold; color: #000000;">Estado: VERIFICADO / PAGADO ✔</p>
+                </div>
+            </div>
+            <div style="width: 33.33%; display: flex; align-items: center; justify-content: center; border-left: 1px dashed #9ca3af; padding-left: 4px;">
+                <div id="qrcode-ticket" style="background-color: #ffffff; padding: 2px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ID_RIFA = "Aquilanetsoft-001";
+        let estadoRifa = JSON.parse(localStorage.getItem(ID_RIFA)) || {};
+        let numeroSeleccionado = null;
+        let intencionSeleccionada = null;
+        let isAdminAutenticado = false;
+
+        let configAdmin = { 
+            user: "", pass: "", nombre: "Gabino Jimenez", cedula: "V-00000000", tlf: "584123456789",
+            valor: "5.00", moneda: "$", pmBanco: "Banesco", pmTlf: "584123456789", pmCedula: "V-00000000"
+        };
+
+        window.onload = function() {
+            procesarParametrosURL();
+            actualizarVisualesPantalla();
+            new QRCode(document.getElementById("qrcode-rifa"), { text: ID_RIFA, width: 40, height: 40 });
+            generarTabla();
+            checkExpiraciones();
+            setInterval(checkExpiraciones, 30000);
+        };
+
+        function procesarParametrosURL() {
+            const params = new URLSearchParams(window.location.search);
+            const dataEncrypted = params.get('d');
+            if (dataEncrypted) {
+                try { configAdmin = JSON.parse(atob(dataEncrypted)); } catch(e) { console.error("Error descifrando URL."); }
+            }
+        }
+
+        function actualizarVisualesPantalla() {
+            document.getElementById('resp-nombre').innerText = configAdmin.nombre;
+            document.getElementById('resp-cedula').innerText = configAdmin.cedula;
+            document.getElementById('resp-tlf').innerText = "+" + configAdmin.tlf;
+            document.getElementById('resp-costo').innerText = `${configAdmin.valor} ${configAdmin.moneda}`;
+            
+            document.getElementById('pm-banco').innerText = configAdmin.pmBanco;
+            document.getElementById('pm-tlf').innerText = "+" + configAdmin.pmTlf;
+            document.getElementById('pm-cedula').innerText = configAdmin.pmCedula;
+
+            document.getElementById('c-costo-bloqueado').value = `${configAdmin.valor} ${configAdmin.moneda}`;
+        }
+
+        function alternarSeccion(id) { document.getElementById(id).classList.toggle('hidden'); }
+
+        function abrirLoginAdmin() {
+            document.getElementById('modal-admin').classList.remove('hidden');
+            const container = document.getElementById('form-admin-inputs');
+            container.innerHTML = '';
+
+            if (!configAdmin.user) {
+                document.getElementById('admin-modal-titulo').innerText = "Primera Corrida: Configuración Rifa";
+                container.innerHTML = `
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="font-bold">Usuario</label><input type="text" id="a-user" class="w-full p-1 border rounded" value="admin"></div>
+                        <div><label class="font-bold">Contraseña</label><input type="password" id="a-pass" class="w-full p-1 border rounded"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="font-bold">Precio Ticket</label><input type="number" id="a-val" class="w-full p-1 border rounded" value="5"></div>
+                        <div><label class="font-bold">Moneda</label>
+                            <select id="a-mon" class="w-full p-1 border rounded bg-white"><option value="$">$ (Dólares)</option><option value="Bs">Bs (Bolívares)</option></select>
+                        </div>
+                    </div>
+                    <p class="font-bold text-blue-800 border-t pt-1">⚙️ Datos de Pago Móvil:</p>
+                    <div><label class="font-bold">Banco Receptor</label><input type="text" id="a-pm-banco" class="w-full p-1 border rounded" placeholder="Ej. Banesco"></div>
+                    <div><label class="font-bold">N° Celular Pago Móvil</label><input type="tel" id="a-pm-tlf" class="w-full p-1 border rounded" value="${configAdmin.tlf}"></div>
+                    <div><label class="font-bold">N° Cédula</label><input type="text" id="a-pm-ced" class="w-full p-1 border rounded" value="${configAdmin.cedula}"></div>
+                    <p class="font-bold text-gray-800 border-t pt-1">👤 Datos Responsable:</p>
+                    <div><label class="font-bold">Nombre Completo</label><input type="text" id="a-nom" class="w-full p-1 border rounded" value="${configAdmin.nombre}"></div>
+                `;
+                document.getElementById('btn-confirmar-admin').innerText = "Guardar y Crear Link";
+                document.getElementById('btn-confirmar-admin').onclick = guardarConfiguracionInicialAdmin;
+            } else {
+                document.getElementById('admin-modal-titulo').innerText = "Login de Administrador";
+                container.innerHTML = `
+                    <div><label class="font-bold">Usuario</label><input type="text" id="l-user" class="w-full p-1.5 border rounded"></div>
+                    <div><label class="font-bold">Contraseña</label><input type="password" id="l-pass" class="w-full p-1.5 border rounded"></div>
+                `;
+                document.getElementById('btn-confirmar-admin').innerText = "Iniciar Sesión";
+                document.getElementById('btn-confirmar-admin').onclick = verificarLoginAdmin;
+            }
+        }
+
+        function guardarConfiguracionInicialAdmin() {
+            if (!document.getElementById('a-user').value.trim() || !document.getElementById('a-pass').value.trim()) { alert("Rellene las credenciales."); return; }
+            
+            configAdmin = {
+                user: document.getElementById('a-user').value.trim(),
+                pass: document.getElementById('a-pass').value.trim(),
+                valor: document.getElementById('a-val').value.trim(),
+                moneda: document.getElementById('a-mon').value,
+                pmBanco: document.getElementById('a-pm-banco').value.trim(),
+                pmTlf: document.getElementById('a-pm-tlf').value.trim().replace('+', ''),
+                pmCedula: document.getElementById('a-pm-ced').value.trim(),
+                nombre: document.getElementById('a-nom').value.trim(),
+                cedula: document.getElementById('a-pm-ced').value.trim(),
+                tlf: document.getElementById('a-pm-tlf').value.trim()
+            };
+
+            actualizarVisualesPantalla();
+            const linkCompartir = window.location.origin + window.location.pathname + "?d=" + btoa(JSON.stringify(configAdmin));
+            document.getElementById('input-link-copiar').value = linkCompartir;
+            document.getElementById('zona-link-generado').classList.remove('hidden');
+        }
+
+        function copiarLinkCreado() {
+            document.getElementById("input-link-copiar").select();
+            navigator.clipboard.writeText(document.getElementById("input-link-copiar").value);
+            alert("¡Link copiado con éxito!");
+            cerrarModalAdmin();
+        }
+
+        function verificarLoginAdmin() {
+            if (document.getElementById('l-user').value.trim() === configAdmin.user && document.getElementById('l-pass').value.trim() === configAdmin.pass) {
+                isAdminAutenticado = true;
+                document.getElementById('panel-admin-logueado').classList.remove('hidden');
+                cerrarModalAdmin();
+                generarTabla();
+                alert("Modo Administrador activo.");
+            } else { alert("Datos inválidos."); }
+        }
+
+        function cerrarSesionAdmin() {
+            isAdminAutenticado = false;
+            document.getElementById('panel-admin-logueado').classList.add('hidden');
+            generarTabla();
+        }
+        function cerrarModalAdmin() {
+            document.getElementById('modal-admin').classList.add('hidden');
+            document.getElementById('zona-link-generado').classList.add('hidden');
+        }
+
+        function generarTabla() {
+            const tabla = document.getElementById('tabla-rifa');
+            tabla.innerHTML = '';
+            for (let i = 0; i < 100; i++) {
+                let numStr = i.toString().padStart(2, '0');
+                let btn = document.createElement('button');
+                btn.id = `btn-${numStr}`;
+                btn.onclick = () => clickNumero(numStr);
+                actualizarEstiloBoton(btn, numStr);
+                tabla.appendChild(btn);
+            }
+        }
+
+        function actualizarEstiloBoton(btn, numStr) {
+            let data = estadoRifa[numStr];
+            
+            // Reestrablecemos clases base de Tailwind limpias sin expresiones regulares
+            btn.className = "flex flex-col items-center justify-center p-1 rounded-md font-bold text-white shadow h-11 w-full text-xs cursor-pointer transition-all";
+            
+            if (!data || data.status === 'disponible') {
+                btn.classList.add('num-disponible');
+                btn.innerHTML = `<span>${numStr}</span><span class="text-[8px] font-normal">Libre</span>`;
+            } else if (data.status === 'reservado') {
+                btn.classList.add('num-reservado');
+                btn.innerHTML = `<span>${numStr}</span><span class="text-[7px] font-mono">${calcularMinutosRestantes(data.expira)}m</span>`;
+            } else if (data.status === 'vendido') {
+                btn.classList.add('num-vendido');
+                btn.innerHTML = `<span>${numStr}</span><span class="text-[8px] font-normal">Vendido</span>`;
+            }
+        }
+
+        function clickNumero(numStr) {
+            let data = estadoRifa[numStr];
+
+            if (isAdminAutenticado && data && data.status === 'reservado') {
+                estadoRifa[numStr].status = 'vendido';
+                guardarYActualizar();
+                alert(`Pago verificado. Generando e imprimiendo PDF oficial...`);
+                generarTicketPDFDefinitivo(numStr);
+                return;
+            } 
+            else if (isAdminAutenticado && data && data.status === 'vendido') {
+                if (confirm(`¿Desea dar de baja (liberar) el número ${numStr}?`)) {
+                    estadoRifa[numStr] = { status: 'disponible' };
+                    guardarYActualizar();
+                }
+                return;
+            }
+
+            if (!data || data.status === 'disponible') {
+                numeroSeleccionado = numStr;
+                abrirModalFlujoComprador(numStr);
+            } else {
+                alert(`El número ya está ocupado.`);
+            }
+        }
+
+        function abrirModalFlujoComprador(numStr) {
+            document.getElementById('comprador-num-txt').innerText = numStr;
+            document.getElementById('comprador-paso-1').classList.remove('hidden');
+            document.getElementById('comprador-paso-2').classList.add('hidden');
+            document.getElementById('modal-flujo-comprador').classList.remove('hidden');
+        }
+
+        function seleccionarIntencion(tipo) {
+            intencionSeleccionada = tipo;
+            document.getElementById('comprador-paso-1').classList.add('hidden');
+            document.getElementById('comprador-paso-2').classList.remove('hidden');
+
+            const areaTiempo = document.getElementById('contenedor-tiempo-reserva');
+            if (tipo === 'reservar') { areaTiempo.classList.remove('hidden'); }
+            else { areaTiempo.classList.add('hidden'); }
+        }
+
+        function cerrarModalFlujo() { document.getElementById('modal-flujo-comprador').classList.add('hidden'); }
+
+        function finalizarAccionComprador() {
+            let nombre = document.getElementById('c-nombre').value.trim();
+            let tlf = document.getElementById('c-tlf').value.trim().replace('+', '');
+            if (!nombre || !tlf) { alert("Complete sus datos por favor."); return; }
+
+            let ahora = new Date();
+            let horasLimite = intencionSeleccionada === 'reservar' ? parseInt(document.getElementById('comprador-tiempo-limite').value) : 3;
+            let expira = new Date(ahora.getTime() + (horasLimite * 60 * 60000));
+
+            estadoRifa[numeroSeleccionado] = {
+                status: 'reservado',
+                nombre: nombre, tlf: tlf,
+                costo: `${configAdmin.valor} ${configAdmin.moneda}`,
+                compraHora: ahora.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                expiraHora: expira.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                expira: expira.getTime()
+            };
+
+            guardarYActualizar();
+            cerrarModalFlujo();
+
+            let accionTxt = intencionSeleccionada === 'comprar' ? "🔥 *SOLICITUD DE COMPRA DIRECTA*" : `⏳ *SOLICITUD DE RESERVA (${horasLimite} HORAS)*`;
+            let textoNotificacion = `${accionTxt}%0A%0A` +
+                                    `Hola, quiero coordinar mi boleto para la rifa:%0A` +
+                                    `• *Número Elegido:* [ *${numeroSeleccionado}* ]%0A` +
+                                    `• *Nombre Cliente:* ${nombre}%0A` +
+                                    `• *WhatsApp:* ${tlf}%0A` +
+                                    `• *Monto:* ${configAdmin.valor} ${configAdmin.moneda}%0A%0A` +
+                                    `_Envíame los datos para transferirte por pago móvil e imprimir mi ticket definitivo._`;
+
+            let urlWhatsAppAdmin = `https://api.whatsapp.com/send?phone=${configAdmin.tlf}&text=${textoNotificacion}`;
+            window.open(urlWhatsAppAdmin, '_blank');
+        }
+
+        function generarTicketPDFDefinitivo(num) {
+            let data = estadoRifa[num];
+            document.getElementById('t-num').innerText = num;
+            document.getElementById('t-nombre').innerText = data.nombre;
+            document.getElementById('t-tlf').innerText = data.tlf;
+            document.getElementById('t-costo').innerText = data.costo;
+            document.getElementById('t-hora-compra').innerText = data.compraHora;
+
+            let qrContainer = document.getElementById("qrcode-ticket");
+            qrContainer.innerHTML = "";
+            let stringQR = `Rifa:${ID_RIFA}|Boleto:${num}|Cliente:${data.nombre}|PAGADO`;
+            new QRCode(qrContainer, { text: stringQR, width: 42, height: 42 });
+
+            setTimeout(() => {
+                let elemento = document.getElementById('ticket-pdf');
+                let opt = {
+                    margin: 0,
+                    filename: `Ticket_Verificado_${num}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 3, useCORS: true, logging: false },
+                    jsPDF: { unit: 'cm', format: [7, 4], orientation: 'landscape' }
+                };
+
+                html2pdf().set(opt).from(elemento).save().then(() => {
+                    let mensajeCliente = `*🎟️ ¡TU TICKET OFICIAL EMITIDO!* %0A%0A` +
+                                         `Hola *${data.nombre}*, tu pago ha sido verificado con éxito:%0A%0A` +
+                                         `• *Número Adquirido:* [ *${num}* ]%0A` +
+                                         `• *Monto cancelado:* ${data.costo}%0A` +
+                                         `• *Estado:* VENDIDO ✔%0A%0A` +
+                                         `_Te adjunto tu comprobante digital PDF de 7x4cm listo para imprimir._`;
+
+                    let urlWhatsAppComprador = `https://api.whatsapp.com/send?phone=${data.tlf}&text=${mensajeCliente}`;
+                    window.open(urlWhatsAppComprador, '_blank');
+                });
+            }, 600);
+        }
+
+        function checkExpiraciones() {
+            let ahora = new Date().getTime();
+            let huboCambios = false;
+            for (let num in estadoRifa) {
+                if (estadoRifa[num].status === 'reservado' && ahora > estadoRifa[num].expira) {
+                    estadoRifa[num] = { status: 'disponible' };
+                    huboCambios = true;
+                }
+            }
+            if (huboCambios) guardarYActualizar();
+            else {
+                for (let num in estadoRifa) {
+                    let btn = document.getElementById(`btn-${num}`);
+                    if (btn) actualizarEstiloBoton(btn, num);
+                }
+            }
+        }
+
+        function calcularMinutosRestantes(timestampExpira) {
+            let dif = timestampExpira - new Date().getTime();
+            return dif > 0 ? Math.ceil(dif / 60000) : 0;
+        }
+
+        function guardarYActualizar() {
+            localStorage.setItem(ID_RIFA, JSON.stringify(estadoRifa));
+            generarTabla();
+        }
+    </script>
+</body>
+</html>
