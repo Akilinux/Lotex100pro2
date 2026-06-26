@@ -187,17 +187,27 @@
         window.onload = function() {
             procesarParametrosURL();
             actualizarVisualesPantalla();
-            new QRCode(document.getElementById("qrcode-rifa"), { text: ID_RIFA, width: 40, height: 40 });
+            
+            // Forzar la creación segura del QR de la rifa principal
+            try {
+                new QRCode(document.getElementById("qrcode-rifa"), { text: ID_RIFA, width: 40, height: 40 });
+            } catch(e) { console.error("Error QR inicial:", e); }
+            
             generarTabla();
             checkExpiraciones();
             setInterval(checkExpiraciones, 30000);
         };
 
+        // SOLUCIÓN AL ERROR EN CADENA: Blindamos con un bloque try-catch
         function procesarParametrosURL() {
             const params = new URLSearchParams(window.location.search);
             const dataEncrypted = params.get('d');
             if (dataEncrypted) {
-                try { configAdmin = JSON.parse(atob(dataEncrypted)); } catch(e) { console.error("Error descifrando URL."); }
+                try { 
+                    configAdmin = JSON.parse(atob(dataEncrypted)); 
+                } catch(e) { 
+                    console.error("Error descifrando URL, usando config base."); 
+                }
             }
         }
 
@@ -305,6 +315,7 @@
 
         function generarTabla() {
             const tabla = document.getElementById('tabla-rifa');
+            if(!tabla) return;
             tabla.innerHTML = '';
             for (let i = 0; i < 100; i++) {
                 let numStr = i.toString().padStart(2, '0');
@@ -318,8 +329,6 @@
 
         function actualizarEstiloBoton(btn, numStr) {
             let data = estadoRifa[numStr];
-            
-            // Reestrablecemos clases base de Tailwind limpias sin expresiones regulares
             btn.className = "flex flex-col items-center justify-center p-1 rounded-md font-bold text-white shadow h-11 w-full text-xs cursor-pointer transition-all";
             
             if (!data || data.status === 'disponible') {
@@ -422,9 +431,11 @@
             document.getElementById('t-hora-compra').innerText = data.compraHora;
 
             let qrContainer = document.getElementById("qrcode-ticket");
-            qrContainer.innerHTML = "";
-            let stringQR = `Rifa:${ID_RIFA}|Boleto:${num}|Cliente:${data.nombre}|PAGADO`;
-            new QRCode(qrContainer, { text: stringQR, width: 42, height: 42 });
+            if(qrContainer) {
+                qrContainer.innerHTML = "";
+                let stringQR = `Rifa:${ID_RIFA}|Boleto:${num}|Cliente:${data.nombre}|PAGADO`;
+                new QRCode(qrContainer, { text: stringQR, width: 42, height: 42 });
+            }
 
             setTimeout(() => {
                 let elemento = document.getElementById('ticket-pdf');
